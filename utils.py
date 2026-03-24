@@ -1,17 +1,19 @@
 from pyroute2 import IPRoute
 import ipaddress
 
-ipr = IPRoute()
+ipr_glob = IPRoute()
 
 # Route creation class
 # Create a route (string) to destination oif (string)
 # Automatically clean up on deletion
 class route:
-    def __init__(self, route: str,oif:str):
+    def __init__(self, route:str,oif:str, ipr=None):
         self.route = ipaddress.ip_network(route)
         self.active = True
+        if ipr is None: self.ipr = ipr_glob
+        else: self.ipr = ipr
         try:
-            ipr.route("add", dst=str(self.route), oif=ipr.link_lookup(ifname=oif)[0])            
+            self.ipr.route("add", dst=str(self.route), oif=ipr.link_lookup(ifname=oif)[0])            
         except Exception as e:
             print(f"Failed to add route to {self.route} dev {oif}: {e}")
             self.active = False
@@ -19,7 +21,7 @@ class route:
     def __del__(self):
         if self.active:
             try:
-                ipr.route("del", dst=str(self.route))
+                self.ipr.route("del", dst=str(self.route))
             except Exception as e:
                 print(f"Failed to remove route to {self.route}: {e}")
 
@@ -30,12 +32,14 @@ class route:
 # Implicitly adds on-link route
 # Automatically clean up on deletion
 class addr:
-    def __init__(self, addr: str,oif:str):
+    def __init__(self, addr: str,oif:str, ipr:None):
         self.addr = ipaddress.ip_interface(addr)
         self.oif = oif
         self.active = True
+        if ipr is None: self.ipr = ipr_glob
+        else: self.ipr = ipr
         try:
-            ipr.addr("add",address=str(self.addr), index=ipr.link_lookup(ifname=oif)[0])            
+            self.ipr.addr("add",address=str(self.addr), index=ipr.link_lookup(ifname=oif)[0])            
         except Exception as e:
             print(f"Failed to add address {str(self.addr)} dev {oif}: {e}")
             self.active = False
@@ -43,7 +47,7 @@ class addr:
     def __del__(self):
         if self.active:
             try:
-                ipr.addr("del",address=str(self.addr),index=ipr.link_lookup(ifname=self.oif)[0])
+                self.ipr.addr("del",address=str(self.addr),index=ipr.link_lookup(ifname=self.oif)[0])
             except Exception as e:
                 print(f"Failed to remove address {str(self.addr)}: {e}")
 

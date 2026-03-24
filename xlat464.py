@@ -28,14 +28,21 @@ class xlat464(wan_type):
         if self.debug: print(f"DS-Lite AFTR IP is {self.aftr}")
 
     def setup(self):
-        # Set DS-Lite AFTR IP on lo
-        self.aftr_lo = addr(self.aftr,"lo")
-        # Add DS-Lite tunnel with outer IP of client's IP / AFTR IP
-        self.aftr_if = "dslite0"
-        # Add IPv4 to tunnel iface 
-        self.aftr_v4 = addr("192.0.0.1",self.aftr_if)
-        if self.debug: print("In DS-Lite setup")
+        # Create a netns for the NAT64
+        self.ipr_ns = IPRoute(netns="nat64")
+        # Create a veth pair for the nat64
+        # Add IPs on the local side of the veth (LLA)
+        # Assign remote side to netns
+        # Add IPs on the remote side of the veth (LLA + 169.254.255.253)
+        # Add routes on local side to pref64 and ipv4
+        # Add default routes in netns
+        # Add nftables masquerade egress on veth
+        # Write out Tayga config for use in the netns
+            # dynamic-pool 169.254.0.0/20
+        # Start Tayga in the netns (it will bring up its own routes / ips)
 
-    # Teardown DS-Lite tunnel
+    # Teardown netns
     def __del__(self):
-        print("Del DS-Lite")
+        #Stop Tayga
+        # Del netns (should cleanup everything else)
+        print("Del 464xlat")

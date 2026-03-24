@@ -85,7 +85,7 @@ if args.type is None:
     will_exit = True
     print("Missing required argument Type")
 else:
-    # Only allow one Softwire type at a time (map-t, map-e, lw4o6, dslite)
+    # Only allow one Softwire type at a time (map-t, map-e, lw4o6)
     if "mapt" in args.type:
         print("Type MAP-T")
         args.type.remove("mapt")
@@ -96,9 +96,6 @@ else:
         if "lw4o6" in args.type:
             print("Cannot have MAP-T and Lightweight4over6, removing lw4o6")
             args.type.remove("lw4o6")
-        if "dslite" in args.type:
-            print("Cannot have MAP-T and DSLite, removing DSLite")
-            args.type.remove("dslite")
     if "mape" in args.type:
         print("Type MAP-E")
         args.type.remove("mape")
@@ -106,16 +103,11 @@ else:
         if "lw4o6" in args.type:
             print("Cannot have MAP-E and Lightweight4over6, removing lw4o6")
             args.type.remove("lw4o6")
-        if "dslite" in args.type:
-            print("Cannot have MAP-E and DSLite, removing DSLite")
-            args.type.remove("dslite")
     if "lw4o6" in args.type:
         print("Type Lightweight4over6")
         args.type.remove("lw4o6")
         gwan.append(lw4o6(args))
-        if "dslite" in args.type:
-            print("Cannot have Lightweight4over6 and DSLite, removing DSLite")
-            args.type.remove("dslite")
+    # dslite is always allowed to be combined
     if "dslite" in args.type:
         print("Type DS-Lite")
         args.type.remove("dslite")
