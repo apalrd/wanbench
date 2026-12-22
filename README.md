@@ -7,7 +7,7 @@ This is designed to run on a Linux system with the following requirements:
 - The test assumes a single client CPE, and will not properly handle multiple clients on the same interface
 - The test attempts to sandbox the single client, but running the same script with the same public addresses may result in collisions between multiple instances
 
-wanbench must be run as root, and uses nftables (not legacy iptables) for NAT.
+wanbench must be run as root, and uses nftables (not legacy iptables) for NAT. The `464xlat` method needs [Tayga](https://github.com/apalrd/tayga) on `PATH` for NAT64 translation. Tayga's log is printed with a `[tayga]` prefix, and `-d` runs it with its own debug option.
 
 ## Network Namespace
 

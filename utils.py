@@ -99,5 +99,9 @@ class wan_type:
         """
         return []
 
+    def close(self):
+        """Stop anything the method started (called inside the namespace, before it is removed)."""
+        pass
+
     def __del__(self):
         pass

@@ -429,6 +429,12 @@ try:
             # Withdraw the RA, then end the PPPoE session
             dhcp.stop(withdraw=True)
             link.close()
+            # Stop the methods' daemons (e.g. Tayga) while the namespace still exists
+            for wan in gwan:
+                try:
+                    wan.close()
+                except Exception:
+                    traceback.print_exc()
 finally:
     ns.teardown()
 
