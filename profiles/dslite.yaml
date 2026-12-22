@@ -1,7 +1,6 @@
 # DS-Lite over IPoE
-# IPv6-only access with DHCPv6, IPv4 is tunneled to the AFTR (address from upstream ipv6.provider)
+# IPv6-only access with DHCPv6, IPv4 is tunneled to the AFTR (upstream ipv6.aftr)
 description: DS-Lite over IPoE
 
 methods:
-  # AFTR address defaults to an address in upstream ipv6.provider
   dslite:

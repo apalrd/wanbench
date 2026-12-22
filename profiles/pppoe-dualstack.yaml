@@ -1,6 +1,6 @@
 # Traditional dual-stack over PPPoE
 # IPCP gives the client a public /32 from upstream ipv4.prefix,
-# DHCPv6 over PPP delegates a /56 from upstream ipv6.prefix
+# DHCPv6 over PPP delegates upstream ipv6.prefix
 description: Traditional PPPoE with public IPv4 + DHCPv6
 
 link:

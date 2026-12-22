@@ -13,8 +13,10 @@ class dslite(wan_type):
     def __init__(self, args, opts):
         self.debug = args.debug
         self.iface = args.interface
-        self.aftr = opts.aftr
-        if self.debug: print(f"DS-Lite AFTR IP is {self.aftr}")
+        self.aftr = args.upstream.ipv6.aftr
+        # Public address the AFTR NATs to
+        self.nat_address = opts.nat_address
+        if self.debug: print(f"DS-Lite AFTR IP is {self.aftr}, NAT to {self.nat_address}")
 
     def setup(self):
         # Create a netns for the AFTR

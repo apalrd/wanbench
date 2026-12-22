@@ -1,0 +1,8 @@
+# 464XLAT: IPv6-only access, the client must use a CLAT to reach IPv4 through the
+# provider's NAT64 (PLAT) at upstream ipv6.pref64
+# For a mobile ISP, use an upstream config with a /64 ipv6.prefix, ipv6.onlink set
+# with ipv6.ra_slaac enabled, and ipv6.ra_pref64 set as the carrier does
+description: IPv6-only with 464XLAT
+
+methods:
+  464xlat:

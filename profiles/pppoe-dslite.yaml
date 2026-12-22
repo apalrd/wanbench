@@ -1,5 +1,5 @@
 # DS-Lite over PPPoE
-# IPv6-only PPP session with DHCPv6, IPv4 is tunneled to the AFTR (address from upstream ipv6.provider)
+# IPv6-only PPP session with DHCPv6, IPv4 is tunneled to the AFTR (upstream ipv6.aftr)
 description: DS-Lite over PPPoE
 
 link:
@@ -9,5 +9,4 @@ link:
     auth: chap
 
 methods:
-  # AFTR address defaults to an address in upstream ipv6.provider
   dslite:

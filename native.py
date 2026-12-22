@@ -39,7 +39,7 @@ def gw_interface(opts):
 
 
 # Dual Stack class
-# The client is given an address from the upstream public IPv4 prefix
+# The client is given an address from the upstream public pool
 # (client address, subnet mask and gateway are resolved by the profile parser)
 class dualstack(native):
     # Init
@@ -52,13 +52,15 @@ class dualstack(native):
 
 
 # CGNAT Class
-# The client is given an address from the upstream cgnat range
-# (client address, subnet mask and gateway are resolved by the profile parser)
+# The client is given an address from the upstream cgnat pool
+# (client address, subnet mask, gateway and NAT address are resolved by the profile parser)
 class cgnat(native):
     # Init
     def __init__(self, args, opts):
         # CGNAT is always NATed internally to the public range
         self.masq = True
+        # Public address the CGNAT range is NATed to
+        self.nat_address = opts.nat_address
         self.net = opts.client
         self.gw = gw_interface(opts)
         if args.debug: print(f"CGNAT Net={self.net} gw={self.gw}")

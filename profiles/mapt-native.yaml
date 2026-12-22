@@ -1,14 +1,11 @@
 # MAP-T over IPoE with native fallback
 # MAP-T is offered alongside native DHCPv4, so clients that do not support MAP-T
-# fall back to a dedicated public IPv4 address. The MAP-T subscriber index must not
-# map to the native client's address
+# fall back to a dedicated public IPv4 address. Each gets its own address from
+# upstream ipv4.prefix
 description: MAP-T over IPoE with native DHCPv4 fallback
 
 methods:
   mapt:
     reuse: 8
     mapinv: 1024
-    index: 0
-    dmr: 64:ff9b:1::/64
   native:
-    mask: 24

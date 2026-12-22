@@ -14,9 +14,11 @@ class xlat464(wan_type):
     def __init__(self, args, opts):
         self.debug = args.debug
         self.iface = args.interface
-        self.pref64 = opts.pref64
-        self.ra_pref64 = opts.ra_pref64
-        if self.debug: print(f"464XLAT Pref64 is {self.pref64}, in RA: {self.ra_pref64}")
+        self.pref64 = args.upstream.ipv6.pref64
+        self.ra_pref64 = args.upstream.ipv6.ra_pref64
+        # Public address the NAT64 NATs to
+        self.nat_address = opts.nat_address
+        if self.debug: print(f"464XLAT Pref64 is {self.pref64}, in RA: {self.ra_pref64}, NAT to {self.nat_address}")
 
     def setup(self):
         # Create a netns for the NAT64

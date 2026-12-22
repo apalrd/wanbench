@@ -3,6 +3,11 @@
 # To run multiple instances, you may change the IPs here.
 
 # Upstream IPv4 connectivity
+# Addresses are allocated from these pools as methods need them: the native client
+# address, and the public address of each NAT (CGNAT, DS-Lite AFTR, NAT64) or
+# A+P shared address (MAP-E, MAP-T, lw4o6). The first address of each pool is
+# the gateway, and the network and broadcast addresses are never allocated.
+# Each pool must be a /30 or larger.
 ipv4:
   # IP range used as your 'public' IPs
   prefix: 203.0.113.0/24
@@ -18,20 +23,28 @@ ipv4:
 
 # Upstream IPv6 connectivity
 ipv6:
-  # IP range to assign to customers via DHCPv6-PD and assignment length
-  prefix: 2001:db8:1000::/65
+  # Prefix delegated to the customer via DHCPv6-PD (its length is the delegation size)
+  prefix: 2001:db8:1000::/56
   # IP range to use as your 'onlink' IPs
   # For ISPs which use more than link local addressing on the WAN link directly
   # If you do not provide this, only link local addressing will be used on link
   onlink: 2001:db8:f000::/64
+  # If the on-link prefix allows SLAAC (requires onlink to be set)
+  ra_slaac: true
+  # If the advertisement includes rdnss, specify it here
+  ra_rdnss: "2620:fe::fe"
+  # If the advertisement includes nat64 (only when 464xlat is enabled)
+  ra_pref64: true
   # NAT64 prefix
   # For tests which require it, you may define the NAT64 prefix either as the well-known
   # prefix, or your own site specific prefix
   pref64: 64:ff9b::/96
-  # DMR-range - used for Softwire formats, similar to pref64
-  provider: 2001:db8:64::/64
+  # DMR-range - used for MAP-T, similar to pref64
+  dmr: 2001:db8:64::/64
   # AFTR-address, used for DS-Lite
-  aftr: 2001:db8::44
+  aftr: 2001:db8::af
+  # Border Relay for lw4o6 and map-e
+  br: 2001:db8::b0
   # NAT for IPv6?
   # Enabling this causes wanbench to setup a NAT rule in the default network namespace
   # If not set, wanbench will assume you will route the prefix and onlink space

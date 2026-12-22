@@ -1,10 +1,9 @@
 # MAP-E over IPoE
-# The client's shared IPv4 address and port set are derived from its delegated prefix,
-# and IPv4 is encapsulated in IPv6 to the border relay (address from upstream ipv6.provider)
+# The client's port set (PSID) is derived from its delegated prefix (upstream ipv6.prefix),
+# and IPv4 is encapsulated in IPv6 to the border relay (upstream ipv6.br)
 description: MAP-E over IPoE
 
 methods:
   mape:
     reuse: 8
     mapinv: 1024
-    index: 0

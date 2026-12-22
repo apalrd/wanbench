@@ -1,11 +1,9 @@
 # MAP-T over IPoE
-# The client's shared IPv4 address and port set are derived from its delegated prefix,
-# and IPv4 is translated to IPv6 using the default mapping rule (DMR)
+# The client's port set (PSID) is derived from its delegated prefix (upstream ipv6.prefix),
+# and IPv4 is translated to IPv6 using the default mapping rule (upstream ipv6.dmr)
 description: MAP-T over IPoE
 
 methods:
   mapt:
     reuse: 8
     mapinv: 1024
-    index: 0
-    dmr: 64:ff9b:1::/64

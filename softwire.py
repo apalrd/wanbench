@@ -10,8 +10,9 @@ class softwire(wan_type):
         return super().__new__(cls)
 
     # Init softwire from args / profile options
-    # opts has reuse, mapinv, index, address (the shared IPv4 address for index),
-    # plus dmr for MAP-T, and br (border relay address) for MAP-E / lw4o6
+    # opts has reuse, mapinv, address (the shared IPv4 address), psid, psid_len,
+    # psid_offset, and rule_prefix for MAP-E / MAP-T (the MAP rule IPv6 prefix).
+    # The DMR (MAP-T) and border relay (MAP-E / lw4o6) are in args.upstream.ipv6
     def __init__(self, args, opts):
         self.debug = args.debug
         self.iface = args.interface

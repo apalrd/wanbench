@@ -4,8 +4,9 @@
 # Run it with: wanbench.py -i <interface> -p profile   (or -p path/to/file.yaml)
 #
 # Any key that is left out takes the default shown here.
-# Address ranges (public IPv4, CGNAT, IPv6 prefix, on-link, provider) come from the
-# upstream config (-u), not the profile.
+# Addresses (IPv4 pools, delegated and on-link IPv6 prefixes, AFTR, BR, NAT64 and
+# DMR prefixes) and the IPv6 / RA configuration come from the upstream config (-u),
+# not the profile. The profile selects the link type and the methods to run.
 
 # Free-form description of what this profile tests
 description: Reference profile - native dual-stack over IPoE
@@ -33,14 +34,6 @@ link:
   #   username: wanbench
   #   password: wanbench
 
-# IPv6 delegation
-ipv6:
-  # Prefix length delegated to the client using DHCPv6-PD. Must fit inside the
-  # upstream ipv6.prefix
-  pd_size: 56
-  # Allow SLAAC ('Autonomous' flag in the Router Advertisement) in addition to DHCPv6
-  slaac: false
-
 # Methods (wan types) to simulate. Listing a method enables it, and its value holds
 # its options (leave it empty to use the defaults, e.g. 'cgnat:').
 # Valid combinations:
@@ -48,65 +41,54 @@ ipv6:
 #   - at most one of native, cgnat
 #   - dslite and 464xlat may be combined with anything
 # At least one method is required.
+#
+# IPv4 addresses are allocated from the upstream pools in this order: native client,
+# cgnat client (+ its public NAT address), MAP-T / MAP-E / lw4o6 shared address,
+# DS-Lite AFTR public address, NAT64 public address
 methods:
-  # Native dual-stack IPv4, client is given an address from upstream ipv4.prefix
+  # Native dual-stack IPv4, client is given the next free address from upstream ipv4.prefix
   native:
-    # Prefix length of the subnet mask sent to the client. Defaults to 24 for IPoE.
-    # PPPoE (IPCP) always uses 32. Must fit within upstream ipv4.prefix, and must be
-    # a /30 or larger unless fargw is set (or PPPoE is used)
-    mask: 24
+    # Prefix length of the subnet mask sent to the client. Defaults to the length of
+    # upstream ipv4.prefix for IPoE. PPPoE (IPCP) always uses 32. Must fit within
+    # upstream ipv4.prefix, and must contain the pool's gateway unless fargw is set
+    mask: ~
     # 'Far' gateway address, outside the client's subnet (configured as a /32).
-    # Null uses the first address of the client's subnet as the gateway
+    # Null uses the gateway (first address) of upstream ipv4.prefix
     fargw: ~
 
-  # Carrier-grade NAT, client is given an address from upstream ipv4.cgnat
+  # Carrier-grade NAT, client is given the next free address from upstream ipv4.cgnat,
+  # and is NATed to the next free address from upstream ipv4.prefix
   # cgnat:
   #   # Prefix length of the subnet mask sent to the client, as for native
-  #   # (no fargw, so a /30 or larger for IPoE)
-  #   mask: 24
+  #   # (no fargw, so the subnet must contain the gateway for IPoE)
+  #   mask: ~
 
-  # DS-Lite (RFC6333)
+  # DS-Lite (RFC6333), AFTR address is upstream ipv6.aftr
   # dslite:
-  #   # Address of the AFTR function. Must be within upstream ipv6.provider.
-  #   # Null uses <provider>::1
-  #   aftr: ~
 
-  # 464XLAT (RFC6877)
+  # 464XLAT (RFC6877), NAT64 prefix is upstream ipv6.pref64
   # 464xlat:
-  #   # RFC6052 translation prefix (/32, /40, /48, /56, /64 or /96)
-  #   pref64: 64:ff9b::/96
-  #   # Include Pref64 in the Router Advertisement (RFC8781). Otherwise only
-  #   # ipv4only.arpa is available for detection
-  #   ra_pref64: false
 
-  # MAP-T (RFC7599)
+  # MAP-T (RFC7599), default mapping rule is upstream ipv6.dmr
+  # The shared IPv4 address is the next free address from upstream ipv4.prefix, and
+  # the PSID is taken from the last psid length bits of upstream ipv6.prefix
   # mapt:
   #   # Number of subscribers sharing each IPv4 address (power of two)
   #   reuse: 8
   #   # Number of invalid / unallocated ports, 1024 excludes ports 0-1023
   #   # (power of two, at least reuse)
   #   mapinv: 1024
-  #   # Subscriber index, used to calculate the client's IPv4 address and port range.
-  #   # Must be less than (addresses in upstream ipv4.prefix) * reuse, and with
-  #   # native fallback must not map to the native client's address
-  #   index: 0
-  #   # Default mapping rule RFC6052 translation prefix
-  #   dmr: 64:ff9b:1::/64
 
-  # MAP-E (RFC7597)
+  # MAP-E (RFC7597), border relay is upstream ipv6.br
+  # Address and PSID are allocated as for MAP-T
   # mape:
   #   reuse: 8
   #   mapinv: 1024
-  #   index: 0
-  #   # Border relay address. Must be within upstream ipv6.provider.
-  #   # Null uses <provider>::2
-  #   br: ~
 
-  # Lightweight 4over6 (RFC7596)
+  # Lightweight 4over6 (RFC7596), lwAFTR is upstream ipv6.br
+  # The shared IPv4 address is the next free address from upstream ipv4.prefix
   # lw4o6:
   #   reuse: 8
   #   mapinv: 1024
-  #   index: 0
-  #   # lwAFTR address. Must be within upstream ipv6.provider.
-  #   # Null uses <provider>::2
-  #   br: ~
+  #   # Port set ID given to the client (less than reuse)
+  #   psid: 0
