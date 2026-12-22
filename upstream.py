@@ -1,11 +1,11 @@
 #!/usr/bin/python3
 # Upstream configuration (deployment-specific IP address ranges)
 #
-# Reads an upstream config yaml (see upstream.yaml for an annotated example),
+# Reads an upstream config yaml (see upstream.yaml.example for an annotated example),
 # fills in defaults for anything not specified, validates it, and returns an
 # Upstream object for the rest of the code to use.
 #
-# Any key that is missing takes its default. The defaults mirror upstream.yaml.
+# Any key that is missing takes its default. The defaults mirror upstream.yaml.example.
 # Setting ipv6.onlink to null (~) turns off on-link addressing.
 import ipaddress
 from dataclasses import dataclass
@@ -39,7 +39,7 @@ class Upstream:
     ipv6: UpstreamIPv6
 
 
-# Defaults (keep in step with upstream.yaml)
+# Defaults (keep in step with upstream.yaml.example)
 DEFAULTS = {
     "ipv4": {
         "prefix": "203.0.113.0/24",

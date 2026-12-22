@@ -1,29 +1,19 @@
 #!/usr/bin/python3
 #Simulation for DS-Lite
-from utils import wan_type, route, ipr, addr
+from utils import wan_type, route, addr
 import ipaddress
 
 class dslite(wan_type):
-    # Validate arguments
-    def __new__(cls, args):
-        # Validate that it is an IP
-        if args.aftr is not None:
-            try:
-                ipaddress.ip_address(args.aftr)
-            except:
-                return None
+    # Validate arguments (options are already validated by the profile parser)
+    def __new__(cls, args, opts):
         #Validation successful
         return super().__new__(cls)
 
-    # Init DS-Lite object from args
-    def __init__(self,args):
+    # Init DS-Lite object from args / profile options
+    def __init__(self, args, opts):
         self.debug = args.debug
         self.iface = args.interface
-        #Validate arguments, return None on error
-        if args.aftr is None:
-            self.aftr = ipaddress.ip_address("2001:db8:d00d::")
-        else:
-            self.aftr = ipaddress.ip_address(args.aftr)
+        self.aftr = opts.aftr
         if self.debug: print(f"DS-Lite AFTR IP is {self.aftr}")
 
     def setup(self):

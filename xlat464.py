@@ -1,31 +1,22 @@
 #!/usr/bin/python3
 #Simulation for 464xlat
-from utils import wan_type, route, ipr, addr
+from utils import wan_type, route, addr
 import ipaddress
 
 
 class xlat464(wan_type):
-    # Validate arguments
-    def __new__(cls, args):
-        # Validate that it is an IP
-        if args.aftr is not None:
-            try:
-                ipaddress.ip_address(args.aftr)
-            except:
-                return None
+    # Validate arguments (options are already validated by the profile parser)
+    def __new__(cls, args, opts):
         #Validation successful
         return super().__new__(cls)
 
-    # Init DS-Lite object from args
-    def __init__(self,args):
+    # Init 464xlat object from args / profile options
+    def __init__(self, args, opts):
         self.debug = args.debug
         self.iface = args.interface
-        #Validate arguments, return None on error
-        if args.aftr is None:
-            self.aftr = ipaddress.ip_address("2001:db8:d00d::")
-        else:
-            self.aftr = ipaddress.ip_address(args.aftr)
-        if self.debug: print(f"DS-Lite AFTR IP is {self.aftr}")
+        self.pref64 = opts.pref64
+        self.ra_pref64 = opts.ra_pref64
+        if self.debug: print(f"464XLAT Pref64 is {self.pref64}, in RA: {self.ra_pref64}")
 
     def setup(self):
         # Create a netns for the NAT64

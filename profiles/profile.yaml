@@ -1,0 +1,99 @@
+# profile.yaml - reference test profile listing every option
+#
+# A profile describes the connection wanbench simulates for the device under test.
+# Run it with: wanbench.py -i <interface> -p profile   (or -p path/to/file.yaml)
+#
+# Any key that is left out takes the default shown here.
+# Address ranges (public IPv4, CGNAT, IPv6 prefix, on-link) come from the
+# upstream config (-u), not the profile.
+
+# Free-form description of what this profile tests
+description: Reference profile - native dual-stack over IPoE
+
+# Link layer to the device under test
+link:
+  # Ethernet MTU of the interface
+  mtu: 1500
+  # PPPoE: if this section is present (even empty), the connection uses PPPoE,
+  # otherwise it uses IPoE (plain Ethernet)
+  # pppoe:
+  #   # RFC4638 (PPP-Max-Payload) support, allows an MRU above 1492.
+  #   # Needs link.mtu of at least mru + 8 (1508 for a 1500 MRU)
+  #   rfc4638: false
+  #   # PPP MRU. Defaults to the largest allowed: link.mtu - 8, capped at 1492
+  #   # unless rfc4638 is enabled
+  #   mru: 1492
+  #   # Access concentrator name to send in PADO
+  #   ac_name: wanbench
+  #   # Service name to offer, empty matches any
+  #   service_name: ""
+  #   # Authentication: none, pap or chap
+  #   auth: chap
+  #   # Credentials the client must use (when auth is not none)
+  #   username: wanbench
+  #   password: wanbench
+
+# IPv6 delegation
+ipv6:
+  # Prefix length delegated to the client using DHCPv6-PD. Must fit inside the
+  # upstream ipv6.prefix
+  pd_size: 56
+  # Allow SLAAC ('Autonomous' flag in the Router Advertisement) in addition to DHCPv6
+  slaac: false
+  # Allow DHCPv6 IA_NA in addition to IA_PD (not all ISPs do)
+  ia_na: false
+
+# Methods (wan types) to simulate. Listing a method enables it, and its value holds
+# its options (leave it empty to use the defaults, e.g. 'cgnat:').
+# Valid combinations:
+#   - at most one of mapt, mape, lw4o6
+#   - at most one of native, cgnat
+#   - dslite and 464xlat may be combined with anything
+# At least one method is required.
+methods:
+  # Native dual-stack IPv4, client is given an address from upstream ipv4.prefix
+  native:
+    # 'Far' gateway address, assigned to the gateway as a /32. Required if the
+    # upstream ipv4.prefix is smaller than a /30. Null uses the first address of
+    # the prefix as the gateway
+    fargw: ~
+
+  # Carrier-grade NAT, client is given an address from upstream ipv4.cgnat
+  # cgnat:
+
+  # DS-Lite (RFC6333)
+  # dslite:
+  #   # Address of the AFTR function (configured as a routed address)
+  #   aftr: 2001:db8:d00d::
+
+  # 464XLAT (RFC6877)
+  # 464xlat:
+  #   # RFC6052 translation prefix (/32, /40, /48, /56, /64 or /96)
+  #   pref64: 64:ff9b::/96
+  #   # Include Pref64 in the Router Advertisement (RFC8781). Otherwise only
+  #   # ipv4only.arpa is available for detection
+  #   ra_pref64: false
+
+  # MAP-T (RFC7599)
+  # mapt:
+  #   # Number of subscribers sharing each IPv4 address (power of two)
+  #   reuse: 8
+  #   # Number of invalid / unallocated ports, 1024 excludes ports 0-1023 (power of two)
+  #   mapinv: 1024
+  #   # Subscriber index, used to calculate the client's IPv4 address and port range.
+  #   # Must be less than (addresses in upstream ipv4.prefix) * reuse
+  #   index: 0
+  #   # Default mapping rule RFC6052 translation prefix
+  #   dmr: 64:ff9b:1::/64
+
+  # MAP-E (RFC7597)
+  # mape:
+  #   reuse: 8
+  #   mapinv: 1024
+  #   index: 0
+
+  # Lightweight 4over6 (RFC7596)
+  # lw4o6:
+  #   reuse: 8
+  #   mapinv: 1024
+  #   index: 0

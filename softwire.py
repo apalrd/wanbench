@@ -1,21 +1,24 @@
 #!/usr/bin/python3
-#Simulation for Softwire types (DS-Lite, MAP-E, MAP-T)
-from utils import wan_type, route, ipr, addr
+#Simulation for Softwire types (MAP-E, MAP-T, Lightweight4over6)
+from utils import wan_type, route, addr
 import ipaddress
 
 class softwire(wan_type):
     # Validate arguments
-    def __new__(cls, args):
-        return
+    # Not yet implemented, so always fails validation
+    def __new__(cls, args, opts):
+        print(f"{cls.__name__} is not yet implemented")
+        return None
 
-    # Init software from args
-    def __init__(self,args):
+    # Init softwire from args / profile options
+    # opts has reuse, mapinv, index (and dmr for MAP-T)
+    def __init__(self, args, opts):
         return
 
     def setup(self):
         return
 
-    # Teardown DS-Lite tunnel
+    # Teardown softwire
     def __del__(self):
         return
 
