@@ -3,6 +3,7 @@ from scapy.all import *
 import socket
 from scapy.layers.inet6 import IPv6,ICMPv6ND_RS,ICMPv6MLReport2,ICMPv6ND_NS
 from utils import route, addr
+from netns import CPE_IFNAME
 import time
 
 class dhcp_srv:
@@ -14,7 +15,9 @@ class dhcp_srv:
         return super().__new__(cls)
     
     def __init__(self,args):
-        self.iface = args.interface
+        # Runs inside the namespace, where the -i interface is renamed
+        self.iface = CPE_IFNAME
+        self.sniffer = None
         self.debug = args.debug
 
     def send_ra(self,dest):
@@ -49,5 +52,6 @@ class dhcp_srv:
         time.sleep(50)
 
     def __del__(self):
-        self.sniffer.stop()
+        if self.sniffer is not None and self.sniffer.running:
+            self.sniffer.stop()
         pass

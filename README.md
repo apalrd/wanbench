@@ -7,6 +7,20 @@ This is designed to run on a Linux system with the following requirements:
 - The test assumes a single client CPE, and will not properly handle multiple clients on the same interface
 - The test attempts to sandbox the single client, but running the same script with the same public addresses may result in collisions between multiple instances
 
+wanbench must be run as root, and uses nftables (not legacy iptables) for NAT.
+
+## Network Namespace
+
+wanbench runs the simulated ISP in its own network namespace, `wanbench0` (the number is incremented if the namespace or `eth_wanbench0` already exists, so several instances can run at once with different upstream configs):
+
+- The `-i` interface is moved into the namespace and renamed `eth_cpe`, with the profile's `link.mtu`. The interface carrying the host's default route is refused.
+- A veth pair connects the namespace to the default namespace: `eth_wan` (`fe80::b`) in the namespace, and `eth_wanbench0` (`fe80::a`) in the default namespace. IPv4 routes use these IPv6 link-local nexthops, so the veth has no IPv4 addresses.
+- In the default namespace, the upstream `ipv4.prefix`, `ipv6.prefix` and `ipv6.onlink` are routed to the namespace. In the namespace, IPv4 and IPv6 default routes point back to the default namespace.
+- If `ipv4.nat` / `ipv6.nat` are enabled, an nftables table (`inet wanbench0`) masquerades those ranges out of the interface carrying the host's default route (for each address family).
+- IPv4 and IPv6 forwarding are enabled in the default namespace. If the IPv6 uplink has `accept_ra=1`, it is changed to `accept_ra=2` so it keeps accepting router advertisements.
+
+On exit (including Ctrl-C, SIGTERM and SIGHUP), wanbench deletes the nftables table, restores the sysctls (unless another instance is still running), and removes the namespace. The kernel deletes the veth pair and its routes, and returns a physical `-i` interface to the default namespace, still named `eth_cpe`. A virtual `-i` interface (e.g. a dummy or veth) is deleted with the namespace.
+
 ## Options
 
 | Option | Description |

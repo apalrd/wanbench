@@ -8,10 +8,12 @@ import yaml
 from softwire import mapt, mape, lw4o6
 from dslite import dslite
 from native import dualstack, cgnat
-from utils import ipr_glob as ipr
 from dhcp import dhcp_srv
 import xlat464
 import upstream
+import netns
+import sys
+import signal
 
 # Directory that test profiles are looked up in by name
 PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "profiles")
@@ -335,14 +337,10 @@ if args.profile is None:
     exit(1)
 if args.debug: print("Profile:", args.profile)
 
-# Validate interface exists
-oif=ipr.link_lookup(ifname=args.interface)
-if len(oif) < 1 or oif[0] is None:
-    print("Invalid interface",args.interface)
+# Validate the interface can be moved into the namespace
+ns = netns.Namespace(args)
+if not ns.validate():
     will_exit = True
-else:
-    # Take interface down (to start)
-    ipr.link('set', index=oif[0], state='down')
 
 # Create each method in the profile (validation failures return None)
 for name, opts in args.profile.methods.items():
@@ -361,10 +359,27 @@ if will_exit or len(gwan) == 0 or dhcp is None:
     parser.print_help()
     exit(1)
 
-# Bring interface up
-ipr.link('set', index=oif[0], state='up')
+# Exit cleanly (running the namespace teardown) on SIGTERM / SIGHUP as well as Ctrl-C
+def _exit(signum, frame):
+    sys.exit(0)
+signal.signal(signal.SIGTERM, _exit)
+signal.signal(signal.SIGHUP, _exit)
 
-# Start DHCP Server (will return on error)
-dhcp.setup(gwan)
+# Create the namespace, move the interface into it and connect it to the default namespace
+try:
+    ns.setup()
+except netns.NamespaceError as e:
+    print(e)
+    exit(1)
+args.netns = ns
+
+try:
+    # Start DHCP Server inside the namespace (will return on error)
+    with ns.enter():
+        dhcp.setup(gwan)
+except KeyboardInterrupt:
+    pass
+finally:
+    ns.teardown()
 
 # Exit
