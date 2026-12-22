@@ -52,14 +52,47 @@ class addr:
                 print(f"Failed to remove address {str(self.addr)}: {e}")
 
 
-# Virtual class for each wan type
+# Virtual class for each wan type (method)
+# The link (pppoe.py) and DHCP server (dhcp.py) call these hooks on every method in the profile
 class wan_type:
+    # Method name, as used in the profile
+    name = "?"
+
     def __init__(self):
         pass
+
     def setup(self):
         pass
-    # Parse a DHCPv6 packet to see if this wan type is supported
-    def supported(self,pkt):
-        return False
+
+    def ipv4_gateway(self):
+        """IPv4 addressing this method needs on the link to the CPE, or None.
+
+        Returns (gateway, client): gateway is an ip_interface for our side, client the
+        ip_interface given to the CPE. Used for the IPoE gateway address, and for IPCP.
+        """
+        return None
+
+    def dhcp4_request(self, req):
+        """Process a DHCPv4 request (see dhcp.Dhcp4Request).
+
+        Returns the complete reply (scapy BOOTP / DHCP), or None to not reply at all.
+        """
+        return None
+
+    def dhcp6_request(self, req):
+        """Process a DHCPv6 request (see dhcp.Dhcp6Request).
+
+        Returns a list of DHCPv6 options (scapy) for this method to add to the reply.
+        IA_NA, IA_PD and DNS are handled by the DHCP server itself.
+        """
+        return []
+
+    def ra_options(self, lifetime):
+        """List of ICMPv6 ND options (scapy) for this method to add to Router Advertisements.
+
+        lifetime is the router lifetime in seconds (0 when withdrawing on shutdown).
+        """
+        return []
+
     def __del__(self):
         pass

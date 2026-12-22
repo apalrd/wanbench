@@ -12,8 +12,8 @@
 #
 # IPv4 routes use the IPv6 link-local nexthops, so the veth needs no IPv4 addresses.
 #
-# teardown() (which also runs at exit) removes the nft table, restores sysctls, and
-# removes the namespace. The kernel cleans up the rest: the veth pair and its routes
+# Forwarding is enabled in the default namespace and left enabled on exit.
+# teardown() (which also runs at exit) removes the nft table and the namespace. The kernel cleans up the rest: the veth pair and its routes
 # are deleted, and a physical -i interface returns to the default namespace (still
 # named eth_cpe, with the profile's MTU). A virtual -i interface is deleted.
 import os
@@ -187,32 +187,18 @@ class Namespace:
         with self.enter():
             _sysctl("net/ipv4/ip_forward", 1)
             _sysctl("net/ipv6/conf/all/forwarding", 1)
-        # Forwarding in the default namespace. With forwarding on, the kernel ignores RAs on
-        # interfaces with accept_ra=1, so the IPv6 uplink is switched to accept_ra=2
-        changed = {}
+        # Forwarding in the default namespace (left enabled on exit). With forwarding on, the
+        # kernel ignores RAs on interfaces with accept_ra=1, so the IPv6 uplink is switched to 2
         v6_oif = self._default_oif(socket.AF_INET6)
         if v6_oif is not None:
             uplink = self.ipr.get_links(v6_oif)[0].get_attr("IFLA_IFNAME")
             path = f"net/ipv6/conf/{uplink}/accept_ra"
             if _sysctl(path) == "1":
-                changed[path] = _sysctl(path, 2)
+                _sysctl(path, 2)
+                print(f"Set {uplink} accept_ra to 2 (keeps accepting RAs with forwarding enabled)")
         for path in ("net/ipv4/ip_forward", "net/ipv6/conf/all/forwarding"):
-            old = _sysctl(path, 1)
-            if old != "1":
-                changed[path] = old
-        if changed:
-            self.log(f"changed sysctls (old values): {changed}")
-            self._undo.append(("restore sysctls", lambda: self._restore_sysctls(changed)))
-
-    def _restore_sysctls(self, changed):
-        # Leave them alone while another instance still needs them
-        others = [n for n in netns.listnetns() if n.startswith(NS_PREFIX) and n != self.name]
-        if others:
-            print(f"Leaving forwarding enabled for {', '.join(others)}")
-            return
-        # Forwarding first, then accept_ra
-        for path in sorted(changed, key=lambda p: "accept_ra" in p):
-            _sysctl(path, changed[path])
+            if _sysctl(path, 1) != "1":
+                print(f"Enabled {path.replace('/', '.')}")
 
     def _routes(self):
         up = self.upstream

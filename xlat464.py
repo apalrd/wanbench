@@ -1,10 +1,16 @@
 #!/usr/bin/python3
 #Simulation for 464xlat
-from utils import wan_type, route, addr
+from utils import wan_type
+from scapy.layers.inet6 import ICMPv6NDOptPREF64
 import ipaddress
+
+# PREF64 option prefix length codes (RFC 8781)
+PREF64_PLC = {96: 0, 64: 1, 56: 2, 48: 3, 40: 4, 32: 5}
 
 
 class xlat464(wan_type):
+    name = "464xlat"
+
     # Validate arguments (options are already validated by the profile parser)
     def __new__(cls, args, opts):
         #Validation successful
@@ -20,9 +26,19 @@ class xlat464(wan_type):
         self.nat_address = opts.nat_address
         if self.debug: print(f"464XLAT Pref64 is {self.pref64}, in RA: {self.ra_pref64}, NAT to {self.nat_address}")
 
+    def ra_options(self, lifetime):
+        # NAT64 prefix in RAs (RFC 8781). There is no DHCPv6 option for it, so dhcp6_request
+        # adds nothing
+        if not self.ra_pref64 or self.pref64.prefixlen not in PREF64_PLC:
+            return []
+        # Lifetime in units of 8 seconds, at most 8191
+        return [ICMPv6NDOptPREF64(scaledlifetime=min(lifetime // 8, 8191), plc=PREF64_PLC[self.pref64.prefixlen],
+                                  prefix=str(self.pref64.network_address))]
+
     def setup(self):
+        # TODO not yet implemented
+        print("464xlat is not yet implemented")
         # Create a netns for the NAT64
-        self.ipr_ns = IPRoute(netns="nat64")
         # Create a veth pair for the nat64
         # Add IPs on the local side of the veth (LLA)
         # Assign remote side to netns
@@ -38,4 +54,4 @@ class xlat464(wan_type):
     def __del__(self):
         #Stop Tayga
         # Del netns (should cleanup everything else)
-        print("Del 464xlat")
+        return

@@ -17,9 +17,56 @@ wanbench runs the simulated ISP in its own network namespace, `wanbench0` (the n
 - A veth pair connects the namespace to the default namespace: `eth_wan` (`fe80::b`) in the namespace, and `eth_wanbench0` (`fe80::a`) in the default namespace. IPv4 routes use these IPv6 link-local nexthops, so the veth has no IPv4 addresses.
 - In the default namespace, the upstream `ipv4.prefix`, `ipv6.prefix` and `ipv6.onlink` are routed to the namespace. In the namespace, IPv4 and IPv6 default routes point back to the default namespace.
 - If `ipv4.nat` / `ipv6.nat` are enabled, an nftables table (`inet wanbench0`) masquerades those ranges out of the interface carrying the host's default route (for each address family).
-- IPv4 and IPv6 forwarding are enabled in the default namespace. If the IPv6 uplink has `accept_ra=1`, it is changed to `accept_ra=2` so it keeps accepting router advertisements.
+- IPv4 and IPv6 forwarding are enabled in the namespace and in the default namespace. If the IPv6 uplink has `accept_ra=1`, it is changed to `accept_ra=2` so it keeps accepting router advertisements. These host settings are left in place on exit.
 
-On exit (including Ctrl-C, SIGTERM and SIGHUP), wanbench deletes the nftables table, restores the sysctls (unless another instance is still running), and removes the namespace. The kernel deletes the veth pair and its routes, and returns a physical `-i` interface to the default namespace, still named `eth_cpe`. A virtual `-i` interface (e.g. a dummy or veth) is deleted with the namespace.
+On exit (including Ctrl-C, SIGTERM and SIGHUP), wanbench withdraws its router advertisement, ends the PPPoE session, deletes the nftables table and removes the namespace. The kernel deletes the veth pair and its routes, and returns a physical `-i` interface to the default namespace, still named `eth_cpe`. A virtual `-i` interface (e.g. a dummy or veth) is deleted with the namespace.
+
+## Link to the CPE
+
+[pppoe.py](pppoe.py) owns `eth_cpe`.
+
+**IPoE**: `eth_cpe` gets a link-local address from the kernel (EUI-64), an EUI-64 address from the upstream `ipv6.onlink` prefix (if set), and the IPv4 gateway of the `native` or `cgnat` method (with a /32 route to the client for a far gateway). The DHCP server starts straight away on `eth_cpe`.
+
+**PPPoE**: wanbench is the access concentrator, and handles discovery and PPP negotiation itself (LCP, PAP or CHAP-MD5, IPCP, IPv6CP; pppd is not used). IPv6 is disabled on `eth_cpe`.
+
+- The first CPE to send a PADR gets a session. Discovery from any other CPE is ignored while that session is up. If the same CPE starts discovery again, its old session is dropped.
+- The session's interface is `ppp_cpe`. The DHCP server only starts once IPv6CP is up, and stops when the session ends.
+- Our link-local address on `ppp_cpe` is `fe80::1`. The CPE's interface identifier is accepted unless it is zero or `::1`, in which case it is told to use its EUI-64.
+- IPCP is only answered if the profile has a `native` or `cgnat` method, giving the CPE its client address with our gateway as the peer address. Otherwise IPCP gets an LCP Protocol-Reject. The primary DNS option is answered with `ipv4.dns` (with `-f`, it is suggested once to a CPE that didn't ask). Other DNS and NBNS options are rejected, as is primary DNS when `ipv4.dns` is not set.
+- The session's MTU is the lower of the CPE's MRU and our `pppoe.mru`. Our MRU is above 1492 only if `rfc4638` is enabled and the CPE sent a PPP-Max-Payload tag.
+- LCP echo requests are sent every 10 seconds. The session is dropped after 3 go unanswered.
+- With kernel PPPoE support (the `pppoe` module), `ppp_cpe` is a kernel PPP interface (an AF_PPPOX channel attached to a `/dev/ppp` unit, as pppd does). Without it, `ppp_cpe` is a TUN device and wanbench relays session frames itself. The relay is slower, but works on any kernel, so use a kernel with PPPoE support for throughput testing.
+
+## DHCP Server
+
+[dhcp.py](dhcp.py) serves the CPE on `eth_cpe` (IPoE) or `ppp_cpe` (PPPoE), using sockets bound to that interface. It prints each request and what was returned, and with `-d` it prints every packet in full. Neighbour discovery (NS / NA) is left to the kernel.
+
+**Router advertisements** are sent every 60 seconds and in reply to router solicitations, and are withdrawn (all lifetimes zero) on exit. Each advertisement contains:
+
+- M flag, set if `ipv6.onlink` is configured, and O flag, always set
+- router lifetime of 1800 seconds
+- MTU and source link-layer address (IPoE only)
+- `ipv6.onlink` as a prefix, with autonomous (SLAAC) set by `ra_slaac`
+- `ra_rdnss`, if set
+- the options each method adds: 464XLAT adds PREF64 if `ra_pref64` is set
+
+**DHCPv6** serves a single client: the first DUID to ask. Any other client is refused with a status code until that client sends a RELEASE.
+
+- IA_NA gets the fixed address `ipv6.onlink`::2. Without `ipv6.onlink`, IA_NA is refused with NoAddrsAvail.
+- IA_PD gets the upstream `ipv6.prefix`, unless the client asks for a shorter prefix, which is refused with NoPrefixAvail. The prefix is routed to the client's link-local address.
+- DNS (option 23) is `ra_rdnss`, if the client asks for it (or with `-f`).
+- Rapid commit is supported.
+- Each method adds its own options, but only when the client requests them in its Option Request Option, unless `-f` is given (options sent with `-f` that weren't requested are marked in the output):
+
+| Method | DHCPv6 option |
+| -- | -- |
+| `dslite` | AFTR-Name (64): `ipv6.aftr_name`. If that is not set, the name is the `ipv6.aftr` address as a string (a single label), which clients that resolve it with getaddrinfo (e.g. OpenWrt) accept, but clients that query DNS will not. wanbench does not yet run a DNS server to resolve `ipv6.aftr_name`. |
+| `mape` | S46 MAP-E container (94): the MAP rule (89) with port parameters (93), and the border relay `ipv6.br` (90) |
+| `mapt` | S46 MAP-T container (95): the MAP rule (89) with port parameters (93), and the DMR `ipv6.dmr` (91) |
+| `lw4o6` | S46 lw4o6 container (96): the border relay `ipv6.br` (90), and the IPv4 address and port set bound to `ipv6.prefix` (92, with port parameters 93) |
+| `464xlat`, `native`, `cgnat` | none (464XLAT uses PREF64 in the RA) |
+
+**DHCPv4** (IPoE only) passes each request to the methods in turn, and the first to reply is used. `native` and `cgnat` answer with the client address, subnet mask (`mask`), gateway (or `fargw`) and DNS server (`ipv4.dns`, if set and requested, or with `-f`), and serve only the first client MAC address. Other methods don't answer, so with neither `native` nor `cgnat` there is no reply at all. Replies are unicast to the client address (via a neighbour entry), or broadcast if the client asks for it.
 
 ## Options
 
@@ -28,27 +75,30 @@ On exit (including Ctrl-C, SIGTERM and SIGHUP), wanbench deletes the nftables ta
 | `-u`, `--upstream` | Upstream config yaml describing the IP address ranges for this deployment (see [Upstream Config](#upstream-config)). Optional, the defaults are used if not specified. |
 | `-i`, `--interface` | Required. Linux device name of the downstream (CPE-facing) Ethernet interface |
 | `-p`, `--profile` | Required. Test profile to run (see [Profiles](#profiles)): either a path to a yaml file, or the name of a profile in [profiles/](profiles/) (e.g. `-p profile` runs `profiles/profile.yaml`) |
+| `-f`, `--force-options` | Send every DHCP option the profile's methods support (DHCPv6 method options, DNS in DHCPv6 and DHCPv4, and the IPCP DNS suggestion), even if the client did not request it |
 | `-d`, `--debug` | Print out a significant amount of debug information |
 
 ## Upstream Config
 
 The upstream config, passed with `-u`, defines the addresses the operator has chosen for this circuit: the exact IPv6 prefixes given to the client, the operator's own addresses (AFTR, border relay, NAT64 and DMR prefixes), its standard IPv6 / router advertisement configuration, and the IPv4 pools addresses are allocated from. The profile (`-p`) selects the link type and methods, so any profile can be combined with any upstream config. To run multiple instances, give each its own upstream config.
 
-[upstream.yaml.example](upstream.yaml.example) is an annotated example. Any key not specified in your file takes its default value (with no `-u`, all defaults are used). The defaults match the example, except that the optional `ipv6.onlink` and `ipv6.ra_rdnss` default to none, and `ipv6.ra_slaac` (which needs `ipv6.onlink`) defaults to `false`.
+[upstream.yaml.example](upstream.yaml.example) is an annotated example. Any key not specified in your file takes its default value (with no `-u`, all defaults are used). The defaults match the example, except that the optional `ipv4.dns`, `ipv6.onlink`, `ipv6.ra_rdnss` and `ipv6.aftr_name` default to none, and `ipv6.ra_slaac` (which needs `ipv6.onlink`) defaults to `false`.
 
 | Key | Default | Description |
 | -- | -- | -- |
 | `ipv4.prefix` | `203.0.113.0/24` | Pool of 'public' IPv4 addresses. Must be a /30 or larger. |
 | `ipv4.cgnat` | `100.64.69.0/24` | Pool of CGNAT addresses. Must be a /30 or larger, and must not overlap `ipv4.prefix`. CGNAT is always NATed internally to an address from `ipv4.prefix`, so only the public pool is visible outside wanbench. |
+| `ipv4.dns` | none | IPv4 DNS server given to the client by `native` / `cgnat` (DHCPv4 option 6, or IPCP with PPPoE) |
 | `ipv4.nat` | `true` | Set up NAT44 in the default network namespace, translating `ipv4.prefix` to the test system's upstream address. If `false`, wanbench assumes you will route the range to this host (for example, using your own IPv4 space). |
 | `ipv6.prefix` | `2001:db8:1000::/56` | Prefix delegated to the client using DHCPv6-PD. Its length is the delegation size. A prefix longer than /64 is allowed, with a warning. |
 | `ipv6.onlink` | none | On-link (WAN) prefix, used for the DHCPv6 IA_NA response. If not set, only link-local addressing is used on-link. |
 | `ipv6.ra_slaac` | `false` | Allow SLAAC ('Autonomous' flag) on the on-link prefix in the router advertisement. Needs `ipv6.onlink` to be a /64. |
-| `ipv6.ra_rdnss` | none | DNS server to advertise in the router advertisement (RDNSS). Quote it if it ends in `::`. |
+| `ipv6.ra_rdnss` | none | DNS server to advertise in the router advertisement (RDNSS), also given in DHCPv6 (option 23) when requested. Quote it if it ends in `::`. |
 | `ipv6.ra_pref64` | `true` | Include `ipv6.pref64` in the router advertisement (RFC8781), only when `464xlat` is used. Otherwise only `ipv4only.arpa` is available for detection. |
 | `ipv6.pref64` | `64:ff9b::/96` | NAT64 prefix for `464xlat`: the well-known prefix or a network-specific prefix (/32, /40, /48, /56, /64 or /96) |
 | `ipv6.dmr` | `2001:db8:64::/64` | Default mapping rule prefix for `mapt` (/32, /40, /48, /56, /64 or /96) |
 | `ipv6.aftr` | `2001:db8::af` | AFTR address for `dslite` |
+| `ipv6.aftr_name` | none | AFTR name sent to `dslite` clients in DHCPv6 (AFTR-Name). If not set, the `ipv6.aftr` address is sent as a string. |
 | `ipv6.br` | `2001:db8::b0` | Border relay address for `mape`, and lwAFTR address for `lw4o6` |
 | `ipv6.nat` | `true` | Set up NAT66 in the default network namespace for `ipv6.prefix` and `ipv6.onlink`, using the test system's upstream address. This allows testing without owning public IPv6 space. This does *NOT* imply that NAT66 is not *cursed*. If `false`, wanbench assumes you route these ranges to this host, and routes them into its own private network namespace. |
 

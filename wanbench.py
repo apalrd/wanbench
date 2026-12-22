@@ -9,10 +9,14 @@ from softwire import mapt, mape, lw4o6
 from dslite import dslite
 from native import dualstack, cgnat
 from dhcp import dhcp_srv
+from pppoe import CpeLink
 import xlat464
 import upstream
 import netns
 import sys
+import time
+import traceback
+import select
 import signal
 
 # Directory that test profiles are looked up in by name
@@ -311,11 +315,41 @@ def load_profile(name, up):
         return None
 
 
+#### Main loop
+
+def run(link, dhcp):
+    """Serve the CPE until interrupted: the DHCP server follows the link (PPPoE session) state."""
+    while True:
+        ifname = link.ready()
+        if ifname != dhcp.ifname:
+            if dhcp.running:
+                # Session went down, its interface is gone
+                dhcp.stop(withdraw=False)
+            if ifname is not None:
+                dhcp.start(ifname, link.mac, link.mtu(), dhcp4=link.pppoe is None)
+        now = time.monotonic()
+        deadlines = [d for d in (link.tick(now), dhcp.tick(now)) if d is not None]
+        timeout = max(0, min(deadlines) - time.monotonic()) if deadlines else 1.0
+        handlers = {**link.handlers(), **dhcp.handlers()}
+        ready, _, _ = select.select(list(handlers), [], [], min(timeout, 1.0))
+        for fd in ready:
+            # A handler may have ended the session (closing other fds) since select returned
+            current = {**link.handlers(), **dhcp.handlers()}
+            if fd not in current:
+                continue
+            try:
+                current[fd]()
+            except Exception:
+                # A malformed packet (or a bug) should not take the whole run down
+                traceback.print_exc()
+
+
 #### Main
 parser = argparse.ArgumentParser(prog='wanbench',description='A tool for setting up simulated WAN interfaces for router testing')
 parser.add_argument("-u","--upstream",help="Upstream config yaml (deployment IP address ranges); defaults are used if not given")
 parser.add_argument("-i","--interface",help="Linux device name of the interface to the device under test",required=True)
 parser.add_argument("-p","--profile",help=f"Test profile to run: a yaml file, or the name of a profile in {PROFILE_DIR}",required=True)
+parser.add_argument("-f","--force-options",help="Send every DHCP option the profile's methods support, even if the client did not request it",action="store_true")
 parser.add_argument("-d","--debug",help="Print out debug information",action="store_true")
 args = parser.parse_args()
 
@@ -347,8 +381,9 @@ for name, opts in args.profile.methods.items():
     print("Type", name)
     gwan.append(METHOD_CLASS[name](args, opts))
 
-# Validate DHCP Server
-dhcp = dhcp_srv(args)
+# Link to the CPE (IPoE / PPPoE) and DHCP Server
+link = CpeLink(args, gwan)
+dhcp = dhcp_srv(args, gwan)
 
 # Ensure all wans are valid
 for wan in gwan:
@@ -374,11 +409,17 @@ except netns.NamespaceError as e:
 args.netns = ns
 
 try:
-    # Start DHCP Server inside the namespace (will return on error)
+    # Set up the link and serve the CPE inside the namespace
     with ns.enter():
-        dhcp.setup(gwan)
-except KeyboardInterrupt:
-    pass
+        try:
+            link.setup()
+            run(link, dhcp)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            # Withdraw the RA, then end the PPPoE session
+            dhcp.stop(withdraw=True)
+            link.close()
 finally:
     ns.teardown()
 

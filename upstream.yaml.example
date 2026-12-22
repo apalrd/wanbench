@@ -13,6 +13,8 @@ ipv4:
   prefix: 203.0.113.0/24
   # IP range used as your 'cgnat' IPs
   cgnat: 100.64.69.0/24
+  # DNS to send over IPv4 native modes
+  dns: "9.9.9.9"
   # NAT for public IPs? 
   # Enabling this causes wanbench to setup a NAT rule in the default network namespace
   # If not set, wanbench will assume you will handle NAT / routing
@@ -43,6 +45,8 @@ ipv6:
   dmr: 2001:db8:64::/64
   # AFTR-address, used for DS-Lite
   aftr: 2001:db8::af
+  # AFTR-name, when passed over DHCP
+  aftr_name: aftr.test
   # Border Relay for lw4o6 and map-e
   br: 2001:db8::b0
   # NAT for IPv6?

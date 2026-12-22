@@ -58,6 +58,8 @@ class UpstreamIPv4:
     prefix: Pool
     # Pool of CGNAT addresses (always NATed internally to the public pool)
     cgnat: Pool
+    # DNS server given to the client (DHCPv4, IPCP), or None
+    dns: Optional[ipaddress.IPv4Address]
     # Set up NAT in the default netns for the public pool
     nat: bool
 
@@ -80,6 +82,8 @@ class UpstreamIPv6:
     dmr: ipaddress.IPv6Network
     # AFTR address (DS-Lite)
     aftr: ipaddress.IPv6Address
+    # AFTR name sent in DHCPv6 (AFTR-Name), or None to send the aftr address as a string
+    aftr_name: Optional[str]
     # Border relay / lwAFTR address (MAP-E, lw4o6)
     br: ipaddress.IPv6Address
     # Set up NAT in the default netns for prefix and onlink
@@ -97,6 +101,7 @@ DEFAULTS = {
     "ipv4": {
         "prefix": "203.0.113.0/24",
         "cgnat": "100.64.69.0/24",
+        "dns": None,
         "nat": True,
     },
     "ipv6": {
@@ -108,13 +113,14 @@ DEFAULTS = {
         "pref64": "64:ff9b::/96",
         "dmr": "2001:db8:64::/64",
         "aftr": "2001:db8::af",
+        "aftr_name": None,
         "br": "2001:db8::b0",
         "nat": True,
     },
 }
 
 # Keys which may be null (None)
-NULLABLE = {("ipv6", "onlink"), ("ipv6", "ra_rdnss")}
+NULLABLE = {("ipv4", "dns"), ("ipv6", "onlink"), ("ipv6", "ra_rdnss"), ("ipv6", "aftr_name")}
 
 
 def _null(section, key, value):
@@ -163,6 +169,21 @@ def _pool(section, key, value):
     return Pool(key, net)
 
 
+def _hostname(section, key, value):
+    # A DNS name: dot separated labels of letters, digits and hyphens
+    if _null(section, key, value):
+        return None
+    if not isinstance(value, str):
+        raise UpstreamError(f"{section}.{key}: '{value}' must be a host name")
+    name = value[:-1] if value.endswith(".") else value
+    labels = name.split(".")
+    if not name or len(name) > 253 or any(
+            not 1 <= len(l) <= 63 or l[0] == "-" or l[-1] == "-" or
+            not all(c.isascii() and (c.isalnum() or c == "-") for c in l) for l in labels):
+        raise UpstreamError(f"{section}.{key}: '{value}' is not a valid host name")
+    return name
+
+
 def _bool(section, key, value):
     if not isinstance(value, bool):
         raise UpstreamError(f"{section}.{key}: '{value}' must be true or false")
@@ -200,6 +221,7 @@ def _build(data):
         ipv4=UpstreamIPv4(
             prefix=_pool("ipv4", "prefix", v4["prefix"]),
             cgnat=_pool("ipv4", "cgnat", v4["cgnat"]),
+            dns=_address("ipv4", "dns", v4["dns"], 4),
             nat=_bool("ipv4", "nat", v4["nat"]),
         ),
         ipv6=UpstreamIPv6(
@@ -211,6 +233,7 @@ def _build(data):
             pref64=_rfc6052("ipv6", "pref64", v6["pref64"]),
             dmr=_rfc6052("ipv6", "dmr", v6["dmr"]),
             aftr=_address("ipv6", "aftr", v6["aftr"], 6),
+            aftr_name=_hostname("ipv6", "aftr_name", v6["aftr_name"]),
             br=_address("ipv6", "br", v6["br"], 6),
             nat=_bool("ipv6", "nat", v6["nat"]),
         ),
