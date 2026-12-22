@@ -1,0 +1,30 @@
+# Upstream.yaml example
+
+# Upstream IPv4 connectivity
+ipv4:
+  # IP range used as your 'public' IPs
+  prefix: 203.0.113.0/24
+  # IP range used as your 'cgnat' IPs
+  cgnat: 100.64.0.0/16
+  # NAT for public IPs? 
+  # Enabling this causes wanbench to setup a NAT rule in the default network namespace
+  # If not set, wanbench will assume you will handle NAT / routing
+  # for example, using your own IPv4 space, or your network will handle NAT
+  nat: true
+  # Wanbench will always internally NAT the cgnat range to the public range, so
+  # only the public range is visible outside of the private network namespace
+
+# Upstream IPv6 connectivity
+ipv6:
+  # IP range to assign to customers - must be large enough to allocate your allocation
+  # size (usually /56)
+  prefix: 2001:db8::/40
+  # IP range to use as your 'onlink' IPs
+  # For ISPs which use more than link local addressing on the WAN link directly
+  onlink: 2001:db8:1000::/48
+  # NAT for IPv6?
+  # Enabling this causes wanbench to setup a NAT rule in the default network namespace
+  # If not set, wanbench will assume you will route the prefix and onlink space
+  # to this host. Wanbench will then route the specific prefixes assigned
+  # into its own private network namespace
+  nat: true

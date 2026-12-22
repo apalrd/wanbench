@@ -10,22 +10,19 @@ from native import dualstack, cgnat
 from utils import wan_type,route,ipr
 from dhcp import dhcp_srv
 import xlat464
+import upstream
 
 # Main
 parser = argparse.ArgumentParser(prog='wanbench',description='A tool for setting up simulated WAN interfaces for router testing')
+parser.add_argument("-u","--upstream",help="Upstream config yaml (deployment IP address ranges); defaults are used if not given")
 parser.add_argument("-i","--interface",help="Linux device name to simulate WAN connectivity")
 parser.add_argument("-m","--mtu",help="Downstream interface MTU (default 1500)")
 parser.add_argument("-t","--type",help="Type of interface to simulate",action="append")
 parser.add_argument("-d","--debug",help="Print out debug information",action="store_true")
-parser.add_argument("-p","--prefix",help="Prefix for simulated ISP from which DHCPv6-PD allocation to the client will be generated")
 parser.add_argument("-s","--size",help="Prefix size to delegate to the client")
-parser.add_argument("-g","--onlink",help="On-link prefix (CIDR notation)")
-parser.add_argument("-l","--legacy",help="Legacy global address")
-parser.add_argument("-n","--nat",help="Perform NAT44/NAT66 to global addresses",action="store_true")
 parser.add_argument("-r","--reuse",help="Reuse factor for A+P Routing")
 parser.add_argument("--fargw",help="Far Gateway Address for DHCPv4")
 parser.add_argument("--aftr",help="Address of the DSLite AFTR function")
-parser.add_argument("--cgnat",help="CGNAT prefix to use")
 parser.add_argument("--mapinv",help="For MAP, the number of invalid/unallocated ports")
 parser.add_argument("--pref64",help="For 464xlat, RFC6052 translation prefix")
 parser.add_argument("--dmr",help="For MAP-T, RFC6052 translation prefix")
@@ -36,19 +33,16 @@ args = parser.parse_args()
 gwan = []
 will_exit = False
 
+# Load upstream config (defaults if -u is not given)
+# Exit immediately on failure, as the wan types below depend on it
+args.upstream = upstream.load(args.upstream)
+if args.upstream is None:
+    parser.print_help()
+    exit(1)
+
 # Validate MTU
 if args.mtu is None:
     args.mtu = 1500
-
-# Validate Prefix
-if args.prefix is None:
-    args.prefix = ipaddress.ip_network("2001:db8::/32")
-    print("Global IPv6 prefix not specified, simulating with 2001:db8::/32 and NAT66")
-else:
-    args.prefix = ipaddress.ip_network(args.prefix)
-    if(args.prefix.prefixlen > 64):
-        print(f"Prefix length {args.prefix.prefixlen} is not at least 1 subnet")
-        will_exit = True
 
 if args.mapinv is None: args.mapinv = "1024"
 if args.pref64 is None: args.pref64 = "64:ff9b::/96"
