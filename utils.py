@@ -62,7 +62,12 @@ class wan_type:
         pass
 
     def setup(self):
+        """Set up the method's data path (called inside the namespace, after the link)."""
         pass
+
+    def handlers(self):
+        """fd (or socket) -> callback, for the main loop to call when it is readable."""
+        return {}
 
     def ipv4_gateway(self):
         """IPv4 addressing this method needs on the link to the CPE, or None.

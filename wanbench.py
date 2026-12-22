@@ -317,7 +317,14 @@ def load_profile(name, up):
 
 #### Main loop
 
-def run(link, dhcp):
+def _handlers(link, dhcp, gwan):
+    # fd -> callback for everything the main loop waits on
+    out = {**link.handlers(), **dhcp.handlers()}
+    for wan in gwan:
+        out.update(wan.handlers())
+    return out
+
+def run(link, dhcp, gwan):
     """Serve the CPE until interrupted: the DHCP server follows the link (PPPoE session) state."""
     while True:
         ifname = link.ready()
@@ -330,11 +337,11 @@ def run(link, dhcp):
         now = time.monotonic()
         deadlines = [d for d in (link.tick(now), dhcp.tick(now)) if d is not None]
         timeout = max(0, min(deadlines) - time.monotonic()) if deadlines else 1.0
-        handlers = {**link.handlers(), **dhcp.handlers()}
+        handlers = _handlers(link, dhcp, gwan)
         ready, _, _ = select.select(list(handlers), [], [], min(timeout, 1.0))
         for fd in ready:
             # A handler may have ended the session (closing other fds) since select returned
-            current = {**link.handlers(), **dhcp.handlers()}
+            current = _handlers(link, dhcp, gwan)
             if fd not in current:
                 continue
             try:
@@ -413,7 +420,9 @@ try:
     with ns.enter():
         try:
             link.setup()
-            run(link, dhcp)
+            for wan in gwan:
+                wan.setup()
+            run(link, dhcp, gwan)
         except KeyboardInterrupt:
             pass
         finally:
