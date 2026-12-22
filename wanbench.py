@@ -120,15 +120,22 @@ AP = {
     # Subscriber index (valid range is addresses in upstream ipv4.prefix * reuse)
     "index": (0, _int(0, 2**32)),
 }
+# Border relay / AFTR address, defaults to an address in upstream ipv6.provider
+BR = {"br": (None, _optional(_addr(6)))}
+# Prefix length of the IPv4 subnet given to the client
+# (default /24 for IPoE, PPPoE always uses /32)
+MASK = {"mask": (None, _optional(_int(0, 32)))}
 METHODS = {
     "mapt": {**AP, "dmr": ("64:ff9b:1::/64", _rfc6052)},
-    "mape": AP,
-    "lw4o6": AP,
-    "dslite": {"aftr": ("2001:db8:d00d::", _addr(6))},
+    "mape": {**AP, **BR},
+    "lw4o6": {**AP, **BR},
+    "dslite": {"aftr": (None, _optional(_addr(6)))},
     "464xlat": {"pref64": ("64:ff9b::/96", _rfc6052), "ra_pref64": (False, _bool)},
-    "native": {"fargw": (None, _optional(_addr(4)))},
-    "cgnat": {},
+    "native": {**MASK, "fargw": (None, _optional(_addr(4)))},
+    "cgnat": {**MASK},
 }
+# Default offsets into upstream ipv6.provider for provider services
+PROVIDER_ADDR = {"aftr": 1, "br": 2}
 # Class for each method, in the order they are set up
 METHOD_CLASS = {
     "mapt": mapt,
@@ -214,16 +221,77 @@ def parse_profile(data, up):
         if name in methods:
             prof.methods[name] = _section(f"methods.{name}", methods[name], METHODS[name])
 
-    # A+P subscriber index must fall within the shared address space
+    pppoe = prof.link.pppoe is not None
     for name, opts in prof.methods.items():
+        # Provider service addresses (AFTR, BR): default from, and must be within, upstream ipv6.provider
+        for key, offset in PROVIDER_ADDR.items():
+            if hasattr(opts, key):
+                if getattr(opts, key) is None:
+                    setattr(opts, key, up.ipv6.provider.network_address + offset)
+                elif getattr(opts, key) not in up.ipv6.provider:
+                    raise ProfileError(f"methods.{name}.{key} {getattr(opts, key)} is not within upstream ipv6.provider {up.ipv6.provider}")
+        # Native IPv4 (native / cgnat): resolve the client address and gateway
+        if hasattr(opts, "mask"):
+            _resolve_v4(name, opts, up.ipv4.prefix if name == "native" else up.ipv4.cgnat, pppoe)
+        # A+P: subscriber index must fall within the shared address space,
+        # and psid offset (a) + psid length (k) must fit in 16 bits (reuse <= mapinv)
         if hasattr(opts, "index"):
             limit = up.ipv4.prefix.num_addresses * opts.reuse
             if opts.index >= limit:
                 raise ProfileError(f"methods.{name}.index {opts.index} must be less than {limit} "
                                    f"(addresses in {up.ipv4.prefix} * reuse {opts.reuse})")
-            if opts.mapinv >= 65536 // opts.reuse:
-                raise ProfileError(f"methods.{name}: mapinv {opts.mapinv} leaves no ports with reuse {opts.reuse}")
+            if opts.reuse > opts.mapinv:
+                raise ProfileError(f"methods.{name}: reuse {opts.reuse} must not be more than mapinv {opts.mapinv}")
+            # IPv4 address shared by this subscriber
+            opts.address = up.ipv4.prefix.network_address + (opts.index // opts.reuse)
+        # MAP (not lw4o6) embeds the EA bits (IPv4 suffix + PSID) in the delegated prefix,
+        # so the MAP rule prefix (pd_size - EA bits) must fit within upstream ipv6.prefix
+        if name in ("mapt", "mape"):
+            ea_bits = (32 - up.ipv4.prefix.prefixlen) + (opts.reuse.bit_length() - 1)
+            rule_len = prof.ipv6.pd_size - ea_bits
+            if rule_len < up.ipv6.prefix.prefixlen:
+                raise ProfileError(f"methods.{name}: {ea_bits} EA bits with ipv6.pd_size /{prof.ipv6.pd_size} needs a MAP rule prefix "
+                                   f"of /{rule_len}, larger than upstream ipv6.prefix {up.ipv6.prefix}")
+
+    # Native fallback alongside A+P must not hand out the same IPv4 address
+    if "native" in prof.methods:
+        native = prof.methods["native"]
+        for name in ("mapt", "mape", "lw4o6"):
+            if name in prof.methods and prof.methods[name].address == native.client.ip:
+                raise ProfileError(f"methods.{name}.index {prof.methods[name].index} uses {native.client.ip}, "
+                                   f"which is also the native client address")
     return prof
+
+
+def _resolve_v4(name, opts, prefix, pppoe):
+    # Work out the client address (opts.client, with the subnet mask sent to the client)
+    # and gateway (opts.gateway) for native / cgnat from the upstream range
+    if pppoe:
+        # IPCP always assigns a /32, the gateway is the PPP peer address
+        if opts.mask is not None and opts.mask != 32:
+            raise ProfileError(f"methods.{name}.mask must be 32 (or unset) with PPPoE")
+        opts.mask = 32
+    elif opts.mask is None:
+        opts.mask = 24
+    if opts.mask < prefix.prefixlen:
+        raise ProfileError(f"methods.{name}.mask /{opts.mask} is larger than the upstream range {prefix}")
+    # Client gets the address after the gateway, or the only address of a /31-/32
+    client = prefix.network_address + (2 if prefix.prefixlen <= 30 else 0)
+    opts.client = ipaddress.ip_interface(f"{client}/{opts.mask}")
+    fargw = getattr(opts, "fargw", None)
+    if fargw is not None:
+        if fargw == client:
+            raise ProfileError(f"methods.{name}.fargw {fargw} is the client's own address")
+        opts.gateway = fargw
+    elif opts.mask <= 30:
+        # First address in the client's subnet
+        opts.gateway = opts.client.network.network_address + 1
+    elif pppoe and prefix.prefixlen <= 30:
+        # PPP peer address from the upstream range
+        opts.gateway = prefix.network_address + 1
+    else:
+        hint = " or set fargw" if name == "native" else ""
+        raise ProfileError(f"methods.{name}: a /{opts.mask} subnet has no room for a gateway (use a /30 or larger mask{hint})")
 
 
 def load_profile(name, up):

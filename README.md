@@ -18,15 +18,16 @@ This is designed to run on a Linux system with the following requirements:
 
 ## Upstream Config
 
-The IP address ranges used for a deployment are set in a yaml file passed with `-u`. [upstream.yaml.example](upstream.yaml.example) is an annotated example containing the defaults. Any key not specified in your file takes its default value.
+The IP address ranges used for a deployment are set in a yaml file passed with `-u`. [upstream.yaml.example](upstream.yaml.example) is an annotated example. Any key not specified in your file takes its default value (with no `-u`, all defaults are used). Note that the example sets `ipv6.onlink`, which defaults to none.
 
 | Key | Default | Description |
 | -- | -- | -- |
-| `ipv4.prefix` | `203.0.113.0/24` | Range used as the 'public' IPv4 addresses. For dual-stack, the first address is used as the ISP gateway and the second is assigned to the client (or, with `fargw` and a /31 or /32, the first address is assigned to the client). |
-| `ipv4.cgnat` | `100.64.0.0/16` | Range used as the CGNAT addresses. Must be a /30 or larger, and must not overlap `ipv4.prefix`. The first address is used as the ISP gateway and the second is assigned to the client. CGNAT is always NATed internally to `ipv4.prefix`, so only the public range is visible outside wanbench. |
+| `ipv4.prefix` | `203.0.113.0/24` | Range used as the 'public' IPv4 addresses, for native dual-stack and the shared addresses of MAP-E / MAP-T / lw4o6. |
+| `ipv4.cgnat` | `100.64.0.0/16` | Range used as the CGNAT addresses. Must be a /30 or larger, and must not overlap `ipv4.prefix`. CGNAT is always NATed internally to `ipv4.prefix`, so only the public range is visible outside wanbench. |
 | `ipv4.nat` | `true` | Set up NAT44 in the default network namespace, translating `ipv4.prefix` to the test system's upstream address. If `false`, wanbench assumes you will route the range to this host (for example, using your own IPv4 space). |
-| `ipv6.prefix` | `2001:db8::/40` | Range from which DHCPv6-PD allocations to the client are made. Must be large enough to hold the delegated size (profile `ipv6.pd_size`). |
-| `ipv6.onlink` | `2001:db8:1000::/48` | Range used for on-link (WAN) addresses, used for the DHCPv6 IA_NA response. Must not overlap `ipv6.prefix`. Set to `~` (null) to allow only link-local addressing on-link. |
+| `ipv6.prefix` | `2001:db8:100::/40` | Range from which DHCPv6-PD allocations to the client are made. Must be large enough to hold the delegated size (profile `ipv6.pd_size`), and for MAP-E / MAP-T, the MAP rule prefix. |
+| `ipv6.onlink` | none | Range used for on-link (WAN) addresses, used for the DHCPv6 IA_NA response. Must not overlap `ipv6.prefix`. If not set, only link-local addressing is used on-link. |
+| `ipv6.provider` | `2001:db8::/48` | Range for services within the provider network, such as the DS-Lite AFTR and MAP-E / lw4o6 border relay. Must be a /64 or larger, and must not overlap `ipv6.prefix` or `ipv6.onlink`. |
 | `ipv6.nat` | `true` | Set up NAT66 in the default network namespace for `ipv6.prefix` and `ipv6.onlink`, using the test system's upstream address. This allows testing with large prefixes without owning public IPv6 space. This does *NOT* imply that NAT66 is not *cursed*. If `false`, wanbench assumes you route these ranges to this host, and routes the specific prefixes assigned into its own private network namespace. |
 
 The config is validated at startup: unknown keys, networks of the wrong IP version, addresses with host bits set, and overlapping ranges are rejected. Run `python3 upstream.py <file>` to print the resolved config.
@@ -36,6 +37,25 @@ The config is validated at startup: unknown keys, networks of the wrong IP versi
 A test profile describes the connection to simulate: the link layer (IPoE or PPPoE), IPv6 delegation, and the methods (WAN types) to run. Profiles are stored in [profiles/](profiles/). [profiles/profile.yaml](profiles/profile.yaml) is an annotated reference listing every option with its default. Any key not specified takes its default value.
 
 The profile is validated at startup, and wanbench exits if any value is invalid, unknown keys are present, or the methods cannot be combined.
+
+Quote IPv6 addresses that end in `::` (e.g. `aftr: "2001:db8::"`), otherwise YAML reads the trailing `:` as a mapping and fails to parse.
+
+These profiles are provided as test cases:
+
+| Profile | Scenario |
+| -- | -- |
+| `dualstack` | Traditional DHCPv4 + DHCPv6 with a public IPv4 address |
+| `dualstack-fargw` | Traditional, with a public /32 and the gateway (`100.64.0.0`) out of subnet |
+| `cgnat` | CGNAT IPv4 + DHCPv6 over IPoE |
+| `pppoe-dualstack` | Traditional PPPoE with a public IPv4 address + DHCPv6 |
+| `pppoe-cgnat` | PPPoE with CGNAT IPv4 + DHCPv6 |
+| `mobile-464xlat` | Mobile ISP: IPv6-only (SLAAC, /64 delegation) with 464XLAT |
+| `dslite` | DS-Lite over IPoE |
+| `pppoe-dslite` | DS-Lite over PPPoE |
+| `mape` | MAP-E over IPoE |
+| `mapt` | MAP-T over IPoE |
+| `lw4o6` | Lightweight 4over6 over IPoE |
+| `mapt-native` | MAP-T over IPoE with native DHCPv4 fallback |
 
 ### `description`
 
@@ -71,14 +91,18 @@ Listing a method enables it, and its value holds the method's options. Leave the
 
 | Method | Key | Default | Description |
 | -- | -- | -- | -- |
-| `native` | `fargw` | | Native dual-stack IPv4 using the upstream `ipv4.prefix`. `fargw` sets a 'far' gateway address, assigned as a /32, and is required if the upstream `ipv4.prefix` is smaller than a /30. If not set, the first address of the prefix is the gateway. |
-| `cgnat` | | | Carrier-grade NAT using the upstream `ipv4.cgnat` range. No options. |
-| `dslite` | `aftr` | `2001:db8:d00d::` | Address of the AFTR function (configured as a routed address) |
+| `native` | `mask` | `24` (IPoE), `32` (PPPoE) | Native dual-stack IPv4 using the upstream `ipv4.prefix`. The client is given the prefix's third address (or the only address of a /31 or /32), with this subnet mask. Must fit within `ipv4.prefix`. With PPPoE, IPCP always assigns a /32, so only `32` is allowed. |
+| `native` | `fargw` | | 'Far' gateway address, outside the client's subnet (configured as a /32). If not set, the gateway is the first address of the client's subnet (or with PPPoE, the PPP peer address is the first address of `ipv4.prefix`), so an IPoE `mask` above 30 requires `fargw`. |
+| `cgnat` | `mask` | `24` (IPoE), `32` (PPPoE) | Carrier-grade NAT using the upstream `ipv4.cgnat` range. Addresses are assigned as for `native`, but there is no `fargw`, so an IPoE `mask` must be 30 or less. |
+| `dslite` | `aftr` | `<provider>::1` | Address of the AFTR function. Must be within the upstream `ipv6.provider`. |
 | `464xlat` | `pref64` | `64:ff9b::/96` | RFC6052 translation prefix (/32, /40, /48, /56, /64 or /96) |
 | `464xlat` | `ra_pref64` | `false` | Include the Pref64 in the router advertisement (RFC8781). Otherwise only `ipv4only.arpa` is available for detection. |
 | `mapt`, `mape`, `lw4o6` | `reuse` | `8` | Re-use ratio (subscribers per IPv4 address) for address+port mapped types. Must be a power of two. |
-| `mapt`, `mape`, `lw4o6` | `mapinv` | `1024` | Number of invalid / unallocated ports. Must be a power of two. |
-| `mapt`, `mape`, `lw4o6` | `index` | `0` | Subscriber index, used to calculate the client's IPv4 address and port range. Must be less than the number of addresses in the upstream `ipv4.prefix` * `reuse`. |
+| `mapt`, `mape`, `lw4o6` | `mapinv` | `1024` | Number of invalid / unallocated ports (e.g. `1024` excludes ports 0-1023). Must be a power of two, and at least `reuse`. |
+| `mapt`, `mape`, `lw4o6` | `index` | `0` | Subscriber index, used to calculate the client's IPv4 address and port range. Must be less than the number of addresses in the upstream `ipv4.prefix` * `reuse`. With `native` fallback, it must not map to the native client's address. |
+| `mape`, `lw4o6` | `br` | `<provider>::2` | Border relay (MAP-E) or lwAFTR (lw4o6) address. Must be within the upstream `ipv6.provider`. |
 | `mapt` | `dmr` | `64:ff9b:1::/64` | Default mapping rule RFC6052 translation prefix |
 
-MAP-T, MAP-E and lw4o6 are not yet implemented, so profiles using them will fail at startup.
+For MAP-E and MAP-T, the EA bits (IPv4 suffix bits of `ipv4.prefix` + log2(`reuse`)) are embedded in the delegated prefix, so `ipv6.pd_size` minus the EA bits must still fit within the upstream `ipv6.prefix`.
+
+MAP-T, MAP-E and lw4o6 are not yet implemented: their profiles are parsed and validated, but nothing is set up for them yet.

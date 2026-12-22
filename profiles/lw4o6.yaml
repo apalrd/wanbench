@@ -1,0 +1,10 @@
+# Lightweight 4over6 over IPoE
+# The client is given a shared IPv4 address and port set (not derived from its prefix),
+# and IPv4 is encapsulated in IPv6 to the lwAFTR (address from upstream ipv6.provider)
+description: Lightweight 4over6 over IPoE
+
+methods:
+  lw4o6:
+    reuse: 8
+    mapinv: 1024
+    index: 0

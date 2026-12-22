@@ -6,7 +6,7 @@
 # Upstream object for the rest of the code to use.
 #
 # Any key that is missing takes its default. The defaults mirror upstream.yaml.example.
-# Setting ipv6.onlink to null (~) turns off on-link addressing.
+# ipv6.onlink defaults to none (only link-local addressing on-link).
 import ipaddress
 from dataclasses import dataclass
 from typing import Optional
@@ -29,6 +29,8 @@ class UpstreamIPv6:
     prefix: ipaddress.IPv6Network
     # Range used for on-link (WAN) addresses, or None for link-local only
     onlink: Optional[ipaddress.IPv6Network]
+    # Range for services within the provider network (AFTR, MAP BR, ...)
+    provider: ipaddress.IPv6Network
     # Set up NAT in the default netns for prefix and onlink
     nat: bool
 
@@ -47,8 +49,9 @@ DEFAULTS = {
         "nat": True,
     },
     "ipv6": {
-        "prefix": "2001:db8::/40",
-        "onlink": "2001:db8:1000::/48",
+        "prefix": "2001:db8:100::/40",
+        "onlink": None,
+        "provider": "2001:db8::/48",
         "nat": True,
     },
 }
@@ -117,6 +120,7 @@ def _build(data):
         ipv6=UpstreamIPv6(
             prefix=_network("ipv6", "prefix", v6["prefix"], 6),
             onlink=_network("ipv6", "onlink", v6["onlink"], 6),
+            provider=_network("ipv6", "provider", v6["provider"], 6),
             nat=_bool("ipv6", "nat", v6["nat"]),
         ),
     )
@@ -133,6 +137,12 @@ def _build(data):
             raise UpstreamError(f"ipv6.onlink {up.ipv6.onlink} is smaller than a single /64")
         if up.ipv6.prefix.overlaps(up.ipv6.onlink):
             raise UpstreamError(f"ipv6.prefix {up.ipv6.prefix} overlaps ipv6.onlink {up.ipv6.onlink}")
+        if up.ipv6.provider.overlaps(up.ipv6.onlink):
+            raise UpstreamError(f"ipv6.provider {up.ipv6.provider} overlaps ipv6.onlink {up.ipv6.onlink}")
+    if up.ipv6.provider.prefixlen > 64:
+        raise UpstreamError(f"ipv6.provider {up.ipv6.provider} is smaller than a single /64")
+    if up.ipv6.provider.overlaps(up.ipv6.prefix):
+        raise UpstreamError(f"ipv6.provider {up.ipv6.provider} overlaps ipv6.prefix {up.ipv6.prefix}")
     return up
 
 

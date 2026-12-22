@@ -4,19 +4,23 @@ from utils import wan_type, route, addr
 import ipaddress
 
 class softwire(wan_type):
-    # Validate arguments
-    # Not yet implemented, so always fails validation
+    # Validate arguments (options are already validated by the profile parser)
     def __new__(cls, args, opts):
-        print(f"{cls.__name__} is not yet implemented")
-        return None
+        #Validation successful
+        return super().__new__(cls)
 
     # Init softwire from args / profile options
-    # opts has reuse, mapinv, index (and dmr for MAP-T)
+    # opts has reuse, mapinv, index, address (the shared IPv4 address for index),
+    # plus dmr for MAP-T, and br (border relay address) for MAP-E / lw4o6
     def __init__(self, args, opts):
-        return
+        self.debug = args.debug
+        self.iface = args.interface
+        self.opts = opts
+        if self.debug: print(f"{type(self).__name__} options: {vars(opts)}")
 
     def setup(self):
-        return
+        # TODO not yet implemented
+        print(f"{type(self).__name__} is not yet implemented")
 
     # Teardown softwire
     def __del__(self):

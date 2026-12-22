@@ -1,0 +1,8 @@
+# Carrier-grade NAT over IPoE
+# DHCPv4 gives the client an address from upstream ipv4.cgnat (as a /24),
+# DHCPv6 delegates a /56 from upstream ipv6.prefix
+description: CGNAT IPv4 + DHCPv6 over IPoE
+
+methods:
+  cgnat:
+    mask: 24

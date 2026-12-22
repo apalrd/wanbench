@@ -1,0 +1,13 @@
+# Carrier-grade NAT over PPPoE
+# IPCP gives the client a /32 from upstream ipv4.cgnat,
+# DHCPv6 over PPP delegates a /56 from upstream ipv6.prefix
+description: PPPoE with CGNAT IPv4 + DHCPv6
+
+link:
+  mtu: 1500
+  pppoe:
+    rfc4638: false
+    auth: chap
+
+methods:
+  cgnat:

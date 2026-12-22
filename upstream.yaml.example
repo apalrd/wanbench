@@ -1,11 +1,13 @@
 # Upstream.yaml example
+# This defines the actual IPs used in the tests
+# To run multiple instances, you may change the IPs here.
 
 # Upstream IPv4 connectivity
 ipv4:
   # IP range used as your 'public' IPs
   prefix: 203.0.113.0/24
   # IP range used as your 'cgnat' IPs
-  cgnat: 100.64.0.0/16
+  cgnat: 100.64.69.0/24
   # NAT for public IPs? 
   # Enabling this causes wanbench to setup a NAT rule in the default network namespace
   # If not set, wanbench will assume you will handle NAT / routing
@@ -16,12 +18,20 @@ ipv4:
 
 # Upstream IPv6 connectivity
 ipv6:
-  # IP range to assign to customers - must be large enough to allocate your allocation
-  # size (usually /56)
-  prefix: 2001:db8::/40
+  # IP range to assign to customers via DHCPv6-PD and assignment length
+  prefix: 2001:db8:1000::/65
   # IP range to use as your 'onlink' IPs
   # For ISPs which use more than link local addressing on the WAN link directly
-  onlink: 2001:db8:1000::/48
+  # If you do not provide this, only link local addressing will be used on link
+  onlink: 2001:db8:f000::/64
+  # NAT64 prefix
+  # For tests which require it, you may define the NAT64 prefix either as the well-known
+  # prefix, or your own site specific prefix
+  pref64: 64:ff9b::/96
+  # DMR-range - used for Softwire formats, similar to pref64
+  provider: 2001:db8:64::/64
+  # AFTR-address, used for DS-Lite
+  aftr: 2001:db8::44
   # NAT for IPv6?
   # Enabling this causes wanbench to setup a NAT rule in the default network namespace
   # If not set, wanbench will assume you will route the prefix and onlink space

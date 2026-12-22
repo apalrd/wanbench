@@ -1,0 +1,8 @@
+# Traditional dual-stack over IPoE
+# DHCPv4 gives the client a public address from upstream ipv4.prefix (as a /24),
+# DHCPv6 delegates a /56 from upstream ipv6.prefix
+description: Traditional DHCPv4 + DHCPv6 with public IPv4
+
+methods:
+  native:
+    mask: 24

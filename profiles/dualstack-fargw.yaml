@@ -1,0 +1,9 @@
+# Traditional dual-stack over IPoE, with the gateway out of the client's subnet
+# DHCPv4 gives the client a public /32 from upstream ipv4.prefix, with a gateway
+# in 100.64.0.0 that the client must reach outside its subnet (RFC3442 classless route)
+description: Traditional DHCPv4 + DHCPv6, public /32 with out-of-subnet gateway
+
+methods:
+  native:
+    mask: 32
+    fargw: 100.64.0.0

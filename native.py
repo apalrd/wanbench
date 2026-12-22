@@ -30,50 +30,36 @@ class native(wan_type):
         if self.debug: print("Del Native")
 
 
+# Gateway address (with prefix length) to configure on the interface:
+# within the client's subnet, or a /32 for a far gateway (out of subnet)
+def gw_interface(opts):
+    if opts.gateway in opts.client.network and opts.client.network.prefixlen <= 30:
+        return ipaddress.ip_interface(f"{opts.gateway}/{opts.client.network.prefixlen}")
+    return ipaddress.ip_interface(f"{opts.gateway}/32")
+
+
 # Dual Stack class
 # The client is given an address from the upstream public IPv4 prefix
+# (client address, subnet mask and gateway are resolved by the profile parser)
 class dualstack(native):
-    # Validate arguments
-    def __new__(cls, args, opts):
-        # DS requires either a subnet large enough for gateway + client (/30) or fargw set
-        if opts.fargw is None and args.upstream.ipv4.prefix.prefixlen > 30:
-            print("Dual Stack requires sufficient (/30 or larger) upstream IPv4 prefix or Far Gateway")
-            return None
-        #Validation successful
-        return super().__new__(cls, args, opts)
-
     # Init
     def __init__(self, args, opts):
-        prefix = args.upstream.ipv4.prefix
         self.masq = args.upstream.ipv4.nat
-        # Client gets the address after the gateway, or the only address of a /31-/32
-        if prefix.prefixlen <= 30:
-            self.net = ipaddress.ip_interface(f"{str(prefix.network_address+2)}/{prefix.netmask}")
-        else:
-            self.net = ipaddress.ip_interface(f"{str(prefix.network_address)}/{prefix.netmask}")
-        if opts.fargw is None:
-            self.gw = ipaddress.ip_interface(f"{str(prefix.network_address+1)}/{prefix.netmask}")
-        else:
-            self.gw = ipaddress.ip_interface(f"{opts.fargw}/32")
+        self.net = opts.client
+        self.gw = gw_interface(opts)
         if args.debug: print(f"DualStack Net={self.net} gw={self.gw}")
         super().__init__(args, opts)
 
 
 # CGNAT Class
-# The client is given an address from the upstream cgnat prefix
-# (upstream config validation ensures it is at least a /30)
+# The client is given an address from the upstream cgnat range
+# (client address, subnet mask and gateway are resolved by the profile parser)
 class cgnat(native):
-    # Validate arguments
-    def __new__(cls, args, opts):
-        #Validation successful
-        return super().__new__(cls, args, opts)
-
     # Init
     def __init__(self, args, opts):
-        prefix = args.upstream.ipv4.cgnat
         # CGNAT is always NATed internally to the public range
         self.masq = True
-        self.net = ipaddress.ip_interface(f"{str(prefix.network_address+2)}/{prefix.netmask}")
-        self.gw = ipaddress.ip_interface(f"{str(prefix.network_address+1)}/{prefix.netmask}")
+        self.net = opts.client
+        self.gw = gw_interface(opts)
         if args.debug: print(f"CGNAT Net={self.net} gw={self.gw}")
         super().__init__(args, opts)
