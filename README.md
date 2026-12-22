@@ -7,7 +7,7 @@ This is designed to run on a Linux system with the following requirements:
 - The test assumes a single client CPE, and will not properly handle multiple clients on the same interface
 - The test attempts to sandbox the single client, but running the same script with the same public addresses may result in collisions between multiple instances
 
-wanbench must be run as root, and uses nftables (not legacy iptables) for NAT. The `464xlat` method needs [Tayga](https://github.com/apalrd/tayga) on `PATH` for NAT64 translation. Tayga's log is printed with a `[tayga]` prefix, and `-d` runs it with its own debug option.
+wanbench must be run as root, and uses nftables (not legacy iptables) for NAT. The `464xlat` and `mapt` methods need [Tayga](https://github.com/apalrd/tayga) on `PATH` for translation. Tayga's log is printed with a `[tayga <interface>]` prefix (e.g. `[tayga nat64]`), and `-d` runs it with its own debug option.
 
 ## Network Namespace
 
@@ -183,6 +183,13 @@ Methods with no options (`dslite`, `464xlat`) take their addresses from the upst
 
 For MAP-E and MAP-T, the MAP rule's IPv4 prefix is the single shared address allocated from `ipv4.prefix`, so the EA bits are just the PSID. These are the last PSID-length bits of the upstream `ipv6.prefix`, and the MAP rule IPv6 prefix is `ipv6.prefix` shortened by the PSID length. To test a different PSID, change the delegated prefix in the upstream config.
 
-MAP-T, MAP-E and lw4o6 are not yet implemented: their profiles are parsed and validated, but nothing is set up for them yet.
+For MAP-T, MAP-E and lw4o6, wanbench is the BR (lwAFTR) for a single CPE, which gets the shared IPv4 address to itself but may only use its port set:
+
+- The CPE's IPv6 address is its MAP IPv6 address (RFC 7597 section 6): the first /64 of `ipv6.prefix` with the interface identifier `0:<IPv4 address>:<PSID>`. lw4o6 builds it the same way from its binding prefix (also `ipv6.prefix`). The CPE must use this address: the tunnel / translator accepts nothing else.
+- MAP-E and lw4o6: `ipv6.br` is on loopback in the namespace, and an ip6tnl (ipip6) tunnel `tun_br` (no encapsulation limit option, MTU of the link to the CPE less 40) runs from it to the CPE address.
+- MAP-T: Tayga translates on `nat_br`, with `ipv6.dmr` as its prefix and a 1:1 map between the shared IPv4 address and the CPE address (no dynamic pool, so other IPv6 sources are rejected). The tun has the MTU of the link to the CPE, so Tayga sends Fragmentation Needed for IPv4 that would not fit once translated.
+- The shared address is routed into `tun_br` / `nat_br`, and is not NATed in the namespace (the default namespace routes or NATs it as for `native`).
+- An nftables table (`ip softwire`) passes only the port set (RFC 7597 section 5.1): to the CPE by destination port, and from the CPE by source port, with the shared address as the source. ICMP echo uses the identifier as the port. ICMP errors (their embedded ports are not checked) and non-first fragments (which carry no ports) are passed. Everything else is dropped and counted (`nft list table ip softwire` in the namespace). rp_filter is turned off on the interface, so that this table is what checks the source address.
+- Fragmentation Needed for packets to the CPE comes from 192.0.0.8 (Tayga's address for MAP-T; for MAP-E and lw4o6, the kernel uses it as the namespace has no IPv4 address). Its source is rewritten to the shared address so that it can leave the namespace and path MTU discovery works. Other ICMPv4 errors from the BR (e.g. Time Exceeded) keep 192.0.0.8 and do not get out.
 
 For DS-Lite, wanbench is the AFTR for a single B4: `ipv6.aftr` is on loopback in the namespace, and an ip6tnl (ipip6) tunnel `tnl_aftr` (192.0.0.1/29, no encapsulation limit option) carries the IPv4. IPv4 from the tunnel is source NATed to the method's public address. The B4 does no NAT, so replies to the RFC 1918 ranges (and 192.0.0.0/29) are routed into the tunnel; clients with other LAN addresses are not reachable. The B4 address is learned from the first IPv4-in-IPv6 packet the CPE sends (so it need not be the IA_NA address) and is then fixed for the run. The replies to that first packet are lost, as the tunnel cannot send until its remote is set.
